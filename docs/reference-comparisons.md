@@ -73,7 +73,7 @@ policy = ReliabilityPolicy(
     maximum_tier=DataTier.TIER_3,
     require_reference_checks=True,
 )
-print(policy.assess(reliable.reliability))
+print(policy.assess(reliable.reliability, scientific_profile()))
 ```
 
 This compares observed values with predefined reference values. The tolerances are part of the method and should be chosen from domain knowledge, instrument uncertainty, calibration documents, validation studies, or a documented quality rule.

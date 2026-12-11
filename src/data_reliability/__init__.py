@@ -14,6 +14,18 @@ from .database import (
     scan_rows,
     trusted_records,
 )
+from .dataset import (
+    DatasetAssessment,
+    DatasetReport,
+    DatasetRequirement,
+    DatasetTally,
+    InsufficientReliableDataError,
+    RejectedRecord,
+    assess_dataset,
+    report_to_document,
+    require_reliable_dataset,
+    summarize_metadata,
+)
 from .pandas_ext import filter_reliable_df
 from .reference import (
     ReferenceComparison,
@@ -36,6 +48,7 @@ from .scanner import (
     default_profile,
     scientific_profile,
     verify_hmac_signature,
+    verify_metadata,
 )
 from .templates import (
     EvidenceTemplate,
@@ -50,6 +63,16 @@ from .templates import (
 )
 
 __all__ = [
+    "DatasetAssessment",
+    "DatasetReport",
+    "DatasetRequirement",
+    "DatasetTally",
+    "InsufficientReliableDataError",
+    "RejectedRecord",
+    "assess_dataset",
+    "report_to_document",
+    "require_reliable_dataset",
+    "summarize_metadata",
     "DataTier",
     "ReliableData",
     "ReliabilityDecision",
@@ -95,5 +118,6 @@ __all__ = [
     "trusted_records",
     "user_submission_template",
     "verify_hmac_signature",
+    "verify_metadata",
     "verified_sensor_template",
 ]

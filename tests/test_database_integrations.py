@@ -15,10 +15,11 @@ from data_reliability import (
     metadata_to_document,
     scan_row,
 )
+from tests.evidence_helpers import checked_evidence
 
 
 def high_quality_evidence() -> ValidationEvidence:
-    return ValidationEvidence(
+    return checked_evidence(
         completeness=1.0,
         consistency=1.0,
         provenance=1.0,
@@ -83,7 +84,7 @@ def test_sql_row_document_dataframe_and_sequence_payloads():
     assert policy.allows(metadata_from_columns(stored))
 
     reliable = scanner.scan({"id": "d1", "sensor": {"value": 21.4}}, "document:collection", evidence)
-    document = {"payload": reliable.value, "reliability": metadata_to_document(reliable.reliability)}
+    document = {"payload": reliable.unchecked_value(), "reliability": metadata_to_document(reliable.reliability)}
     encoded = json.loads(json.dumps(document))
     assert metadata_from_document(encoded["reliability"]).score == 100
 
@@ -92,7 +93,7 @@ def test_sql_row_document_dataframe_and_sequence_payloads():
             {"value": 1, "reliability": reliable.reliability},
             {
                 "value": 2,
-                "reliability": ReliabilityMetadata(score=10, tier=DataTier.TIER_3, source_id="bad", trace_hash="bad"),
+                "reliability": ReliabilityMetadata(score=10, tier=DataTier.TIER_3, source_id="bad", trace_hash="bad", timestamp_verified=True),
             },
         ]
     )

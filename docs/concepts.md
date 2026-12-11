@@ -14,13 +14,15 @@ The SDK treats reliability as an evidence record, not a one-time label. A score 
 
 ## Policy
 
-A reliability policy defines the minimum score and maximum allowed tier. Data that fails the policy should be excluded automatically.
+A reliability policy defines the minimum score and maximum allowed tier. Data that fails the policy should be excluded automatically. `policy.fingerprint()` identifies the exact thresholds so they can be cited.
+
+A `DatasetRequirement` adds how much accepted data a use needs. When it is not met, `require_reliable_dataset()` fails closed. See [Dataset Gates](datasets.md).
 
 ## Scanning lifecycle
 
 Raw records start as untrusted input. The scanning engine evaluates validation evidence for completeness, consistency, provenance, cryptographic verification, calibration, schema compliance, anomaly checks, duplicate checks, and metadata quality.
 
-The scan produces two outputs:
+The scan produces:
 
 - A numeric reliability score from 0 to 100.
 - A standardized trust tier from Tier 1 to Tier 3.
@@ -45,7 +47,7 @@ Tier 3 is the fallback tier when a record does not satisfy the Tier 1 or Tier 2 
 
 ## Scoring evidence
 
-Each evidence field is a normalized value from `0.0` to `1.0`:
+Each evidence field is a normalized value from `0.0` to `1.0`. Every field defaults to `0.0` and `timestamp_verified` to `False`: a check you do not report counts as not done.
 
 | Field | What it measures |
 | --- | --- |

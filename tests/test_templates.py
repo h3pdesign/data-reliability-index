@@ -48,7 +48,7 @@ def test_templates_drive_expected_tiers():
     verified = scanner.scan(
         {"temperature": 21.4, "unit": "celsius"},
         "sensor-a",
-        evidence_from_template("verified-sensor"),
+        evidence_from_template("verified-sensor", timestamp_verified=True),
     )
     user_submission = scanner.scan(
         {"temperature": 21.4, "unit": "celsius"},
@@ -66,7 +66,7 @@ def test_climate_station_template_matches_climate_record_profile():
     record = scanner.scan(
         {"temperature": 41.7, "unit": "celsius"},
         "station-a",
-        evidence_from_template("climate-station"),
+        evidence_from_template("climate-station", timestamp_verified=True),
     )
 
     assert record.reliability.tier == DataTier.TIER_1

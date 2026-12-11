@@ -1,7 +1,7 @@
 # Data Reliability Index
 
 <p align="center">
-  <img src="docs/assets/data-reliability-index-icon.png" alt="Data Reliability Index icon" width="180">
+  <img src="https://raw.githubusercontent.com/h3pdesign/data-reliability-index/main/docs/assets/data-reliability-index-icon.png" alt="Data Reliability Index icon" width="180">
 </p>
 
 [![CI](https://github.com/h3pdesign/data-reliability-index/actions/workflows/ci.yml/badge.svg)](https://github.com/h3pdesign/data-reliability-index/actions/workflows/ci.yml)
@@ -12,6 +12,10 @@
 [![Typed](https://img.shields.io/badge/typed-py.typed-blue.svg)](src/data_reliability/py.typed)
 
 ![Data Reliability Index core features infographic](https://raw.githubusercontent.com/h3pdesign/data-reliability-index/main/docs/assets/data-reliability-index-core-features.png)
+
+## The Goal
+
+**A value should not reach a decision, an analysis, or a model unless it carries the evidence for why it can be trusted, that evidence is checked against thresholds declared in advance, and the work stops if too little data passes.** See [Goal and Principles](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/goal.md) for the principles, the limits, and the known gaps.
 
 ## Understand the Quality of Your Data Before You Use It
 
@@ -33,9 +37,16 @@ Supported Python versions: `3.9` through `3.14`.
 
 ## Release Status
 
-Latest release: [v0.7.1](https://github.com/h3pdesign/data-reliability-index/releases/tag/v0.7.1)
+Latest release: [v0.8.0](https://github.com/h3pdesign/data-reliability-index/releases/tag/v0.8.0)
 
-The `v0.7.1` release prevents failed integrity and required-field checks from passing policy, verifies derived reference results, and reduces routine scoring overhead. Wheels and source distributions are published on PyPI with artifact provenance attestations by the release workflow.
+`v0.8.0` makes the SDK fail closed end to end:
+
+- **Unknown is not a pass.** Every evidence check now defaults to unproven (`0.0`, unverified timestamp).
+- **Values are sealed.** `ReliableData` no longer exposes `.value`; you get the value through a policy check with `data.resolve(policy, profile)`.
+- **Stored scores are not trusted.** Gates re-derive the score and tier from the stored evidence under the scoring profile.
+- **Datasets fail closed.** A declared `DatasetRequirement` stops the work when too little reliable data remains.
+
+These are breaking changes; see the [changelog](https://github.com/h3pdesign/data-reliability-index/blob/main/CHANGELOG.md) for migration notes. Wheels and source distributions are published on PyPI with artifact provenance attestations by the release workflow.
 
 ## Features
 
@@ -47,6 +58,10 @@ The `v0.7.1` release prevents failed integrity and required-field checks from pa
 - HMAC-SHA256 signature verification for authenticated payload integrity.
 - Policy-based acceptance checks for individual records.
 - Structured accept/reject decisions for audits and ingestion logs.
+- Sealed values that are released only through a verified policy check.
+- Score and tier re-derivation from stored evidence, so forged or stale scores are rejected.
+- Declared dataset requirements that fail closed when too little reliable data remains.
+- Policy and requirement fingerprints for citing the exact thresholds used.
 - Evidence templates for common source types.
 - Driver-neutral database helpers for SQL, analytical, and document stores.
 - Batch and streaming row scanning for small files and large datasets.
@@ -79,7 +94,7 @@ pip install "data-reliability-index[arrow]"
 To pin the release version:
 
 ```bash
-pip install data-reliability-index==0.7.1
+pip install data-reliability-index==0.8.0
 ```
 
 For local development from this repository:
@@ -134,14 +149,44 @@ for temperature, expected_acceptance in [(21.4, True), (28.0, False)]:
         references=[reference],
         required_fields=["temperature", "unit"],
     )
-    decision = policy.assess(data.reliability)
+    # Passing the profile re-derives the score from the stored evidence instead of trusting it.
+    decision = policy.assess(data.reliability, scanner.profile)
     print(temperature, decision.accepted, decision.reasons)
     assert decision.accepted is expected_acceptance
 ```
 
-The first reading is accepted under this example policy; the second is rejected. `references=[reference]` evaluates each actual observation, and `require_reference_checks=True` requires a passing result. All temperatures must already use compatible units: the SDK does not convert units or verify a calibration certificate. See [Reference Comparisons](docs/reference-comparisons.md) for aggregation and audit details.
+The first reading is accepted under this example policy; the second is rejected. To use an accepted value, call `data.resolve(policy, scanner.profile)`, which returns `None` for a rejected record. `references=[reference]` evaluates each actual observation, and `require_reference_checks=True` requires a passing result. All temperatures must already use compatible units: the SDK does not convert units or verify a calibration certificate. See [Reference Comparisons](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/reference-comparisons.md) for aggregation and audit details.
 
 Failed required-field checks or explicitly requested hash/HMAC checks also reject independently of score and tier. Their outcomes are retained in the evidence snapshot and reported by `decision.validation_passed`. An omitted check is unknown, not a verified pass; legacy snapshots without these fields retain their previous policy behavior.
+
+## Fail Closed at the Dataset Level
+
+A study or training run needs enough accepted data, not just accepted records. Declare that requirement before looking at results; if it is not met, no records are returned:
+
+```python
+from data_reliability import DataTier, DatasetRequirement, ReliabilityPolicy, default_profile, require_reliable_dataset
+
+requirement = DatasetRequirement(
+    policy=ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_1),
+    profile=default_profile(),  # every record's score is re-derived under this profile
+    minimum_accepted=500,
+    purpose="primary analysis",
+)
+print(requirement.fingerprint())  # cite with your results
+
+# scanned_records: ReliableData objects from ReliabilityScanner.scan(...)
+trusted = require_reliable_dataset(scanned_records, requirement)  # raises InsufficientReliableDataError
+```
+
+Use `assess_dataset()` to get the report without raising. On the command line, `dri scan --minimum-accepted 500 --report report.json --accepted-output accepted.jsonl` writes accepted records only when the requirement is met and exits with status `3` when it is not. See [Dataset Gates](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/datasets.md).
+
+## Sealed Values and Verified Scores
+
+Every `ValidationEvidence` check defaults to unproven, so set only what your validators established. `ValidationEvidence.unverified(...)` does the same but also rejects misspelled field names.
+
+A `ReliableData` record does not expose its value as an attribute. `data.resolve(policy, profile)` returns the value only if the record passes the policy after its score, tier, and evidence hash have been re-derived from the stored evidence snapshot under `profile`; otherwise it returns `None`. `data.unchecked_value()` bypasses all checks and is meant for audit logs, quarantine, and storage. Serialization still carries the value.
+
+Re-derivation proves that the stored score follows from the stored evidence under the named profile. It cannot prove the evidence itself is true; that still depends on your validators.
 
 ## How the Data Reliability Index Works
 
@@ -149,7 +194,7 @@ The Data Reliability Index models the complete lifecycle of a data point as it m
 
 Raw data can enter from APIs, IoT devices, calibrated sensors, databases, files, and user submissions. Because these sources differ in quality and provenance, every incoming record starts as untrusted until it has been analyzed.
 
-The scanning engine combines supplied validation evidence for completeness, consistency, provenance, cryptographic verification, calibration, schema compliance, anomaly detection, duplicate detection, and metadata quality. Reference helpers perform numeric comparisons; the scanner also supports required-field and integrity checks. Other evidence must come from your validators. Default evidence values and templates are assumptions, not proof that checks ran.
+The scanning engine combines supplied validation evidence for completeness, consistency, provenance, cryptographic verification, calibration, schema compliance, anomaly detection, duplicate detection, and metadata quality. Reference helpers perform numeric comparisons; the scanner also supports required-field and integrity checks. Other evidence must come from your validators. Every evidence check defaults to unproven; template values are assumptions, not proof that checks ran.
 
 Each scan produces:
 
@@ -223,7 +268,7 @@ The package includes three profiles:
 
 Scores are comparable only when the evidence definitions, weights, profile version, and validation methods are compatible. A profile name alone does not establish comparability.
 
-Choose thresholds using representative reference data and assess false acceptance and false rejection on held-out records. A score of `95` does not mean a 95% probability that the observation is correct. The legacy `evidence_confidence` and `uncertainty` fields are the mean evidence value and its complement, not statistical confidence or measurement uncertainty. See [Scientific Use](docs/scientific-use.md) for interpretation and validation requirements.
+Choose thresholds using representative reference data and assess false acceptance and false rejection on held-out records. A score of `95` does not mean a 95% probability that the observation is correct. The legacy `evidence_confidence` and `uncertainty` fields are the mean evidence value and its complement, not statistical confidence or measurement uncertainty. See [Scientific Use](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/scientific-use.md) for interpretation and validation requirements.
 
 You can inspect why a record received its tier:
 
@@ -266,9 +311,9 @@ reliable = ReliabilityScanner().scan(
 
 Use HMAC secrets only for authenticated systems you control. For public third-party signatures, use the provider's signature scheme before passing the result into DRI evidence.
 
-For payload integrity checks, see [Integrity Checks](docs/integrity-checks.md).
-For value-quality checks against predefined ground truth or reference values, see [Reference Comparisons](docs/reference-comparisons.md).
-For research workflows, see [Scientific Use](docs/scientific-use.md).
+For payload integrity checks, see [Integrity Checks](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/integrity-checks.md).
+For value-quality checks against predefined ground truth or reference values, see [Reference Comparisons](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/reference-comparisons.md).
+For research workflows, see [Scientific Use](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/scientific-use.md).
 
 ## Ground Truth and Reference Checks
 
@@ -342,7 +387,11 @@ row = {"temperature": 21.4, "unit": "celsius"}
 scored_row = scan_row(
     row,
     source_id="sensor-a",
-    evidence=ValidationEvidence(cryptographic_verification=1.0, calibration=1.0),
+    evidence=ValidationEvidence(
+        completeness=1.0, consistency=1.0, provenance=1.0, cryptographic_verification=1.0,
+        calibration=1.0, schema_compliance=1.0, anomaly_detection=1.0, duplicate_detection=1.0,
+        metadata_quality=1.0, timestamp_verified=True,
+    ),
     required_fields=["temperature", "unit"],
 )
 
@@ -355,7 +404,8 @@ For large datasets, stream rows instead of materializing everything:
 ```python
 from data_reliability import iter_scan_rows
 
-for scored_row in iter_scan_rows(rows, source_id_field="id", required_fields=["temperature", "unit"]):
+# Pass the evidence your validators established for this batch; without it every row scores 0.
+for scored_row in iter_scan_rows(rows, source_id_field="id", evidence=batch_evidence, required_fields=["temperature", "unit"]):
     write_to_database(scored_row)
 ```
 
@@ -369,7 +419,7 @@ print(reliability_columns_ddl(dialect="postgres"))
 
 For SQL tables, store the generated `dri_*` columns beside the source data. For document databases, store `metadata_to_document(reliable.reliability)` as a nested reliability object.
 
-For rejected records, store `decision_to_document(policy.assess(reliable.reliability))` in quarantine or ingestion logs so policy reasons remain auditable.
+For rejected records, store `decision_to_document(policy.assess(reliable.reliability, scanner.profile))` in quarantine or ingestion logs so policy reasons remain auditable.
 
 ## CLI Usage
 
@@ -377,7 +427,7 @@ For rejected records, store `decision_to_document(policy.assess(reliable.reliabi
 dri scan records.jsonl --jsonl --source-id-field id --required-field temperature --required-field unit
 ```
 
-The CLI emits one JSON result per scanned record with the original value, reliability metadata, and policy decision.
+The CLI emits one JSON result per scanned record with the original value, reliability metadata, and policy decision. Without `--evidence`, every record scores 0 and is rejected; add `--fail-on-rejection` to make that a non-zero exit, or `--minimum-accepted` to gate the whole dataset.
 
 ## SDK and Security Notes
 
@@ -397,6 +447,7 @@ df = pd.DataFrame([
             tier=DataTier.TIER_1,
             source_id="sensor-a",
             trace_hash="abc123",
+            timestamp_verified=True,
         ),
     },
 ])
@@ -405,9 +456,11 @@ policy = ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_2)
 trusted = filter_reliable_df(df, policy)
 ```
 
+This filter applies the policy to stored metadata. For metadata you did not produce yourself, verify it first with `policy.assess(meta, profile)` or `verify_metadata(meta, profile)`.
+
 ## Documentation
 
-The project documentation lives in [`docs/`](docs/) and can be served locally with MkDocs:
+The project documentation lives in [`docs/`](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/) and can be served locally with MkDocs:
 
 ```bash
 pip install -e ".[docs]"
@@ -416,19 +469,21 @@ mkdocs serve
 
 Start with:
 
-- [Concepts](docs/concepts.md)
-- [Integrity checks](docs/integrity-checks.md)
-- [Scientific use](docs/scientific-use.md)
-- [Reference comparisons](docs/reference-comparisons.md)
-- [Core models](docs/api/core.md)
-- [Scanning engine](docs/api/scanner.md)
-- [Evidence templates](docs/api/templates.md)
-- [Database helpers](docs/api/database.md)
-- [Pandas extension](docs/api/pandas.md)
-- [FastAPI example](docs/api/fastapi.md)
-- [Release and publishing](docs/release.md)
+- [Goal and principles](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/goal.md)
+- [Concepts](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/concepts.md)
+- [Dataset gates](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/datasets.md)
+- [Integrity checks](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/integrity-checks.md)
+- [Scientific use](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/scientific-use.md)
+- [Reference comparisons](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/reference-comparisons.md)
+- [Core models](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/api/core.md)
+- [Scanning engine](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/api/scanner.md)
+- [Evidence templates](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/api/templates.md)
+- [Database helpers](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/api/database.md)
+- [Pandas extension](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/api/pandas.md)
+- [FastAPI example](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/api/fastapi.md)
+- [Release and publishing](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/release.md)
 
-The longer project rationale is available in [`data-reliability.md`](data-reliability.md).
+The longer project rationale is available in [`data-reliability.md`](https://github.com/h3pdesign/data-reliability-index/blob/main/data-reliability.md).
 
 ## Development
 
@@ -456,12 +511,12 @@ uvicorn examples.fastapi_app:app --reload
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the local workflow and pull request expectations.
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/h3pdesign/data-reliability-index/blob/main/CONTRIBUTING.md) for the local workflow and pull request expectations.
 
 ## Security
 
-Please report security issues privately. See [SECURITY.md](SECURITY.md).
+Please report security issues privately. See [SECURITY.md](https://github.com/h3pdesign/data-reliability-index/blob/main/SECURITY.md).
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [Apache License 2.0](https://github.com/h3pdesign/data-reliability-index/blob/main/LICENSE).

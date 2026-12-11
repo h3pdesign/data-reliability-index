@@ -18,4 +18,8 @@ Reference definitions are loaded once, and JSONL records are processed one at a 
 
 Scans without evidence receive zero reliability. Reference agreement alone does not establish provenance, calibration, or timestamp verification; supply justified evidence with `--evidence` and choose thresholds appropriate to the workflow. A shared evidence object applies to every record, so use it only for checks that genuinely apply across that batch.
 
+## Dataset Gates
+
+Add `--minimum-accepted N` (and optionally `--minimum-acceptance-rate R`) to declare how much accepted data the use requires. The dataset report goes to `--report FILE` or standard error. `--accepted-output FILE` receives accepted records only if the requirement is met; standard output is an ungated audit stream. Exit status `3` means the requirement was not met; invalid dataset options exit with `2`. See [Dataset Gates](../datasets.md).
+
 ::: data_reliability.cli

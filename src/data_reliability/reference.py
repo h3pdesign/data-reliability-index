@@ -167,7 +167,8 @@ def evidence_from_reference_comparison(
 ) -> ValidationEvidence:
     """Turn a reference comparison into scanner evidence.
 
-    Reference agreement updates consistency and anomaly evidence. A single
+    Reference agreement establishes consistency and anomaly evidence. Values set
+    explicitly on ``base`` are only ever lowered (capped) by the comparison. A single
     failed reference check caps both fields at the failed comparison score.
     Provenance, calibration, schema compliance, and metadata quality remain
     explicit inputs because they come from the surrounding scientific workflow.
@@ -189,10 +190,15 @@ def evidence_from_reference_comparison(
         calibration=calibration,
         metadata_quality=metadata_quality,
     )
+    # The comparison establishes consistency and anomaly evidence. A value set explicitly on
+    # the base (or by an earlier comparison) can only be lowered, never raised.
+    explicit = evidence.model_fields_set
     return evidence.model_copy(
         update={
-            "consistency": min(evidence.consistency, quality_score),
-            "anomaly_detection": min(evidence.anomaly_detection, quality_score),
+            "consistency": min(evidence.consistency, quality_score) if "consistency" in explicit else quality_score,
+            "anomaly_detection": (
+                min(evidence.anomaly_detection, quality_score) if "anomaly_detection" in explicit else quality_score
+            ),
             "reference_checks_passed": comparison.passed and all(item.passed for item in comparisons) and evidence.reference_checks_passed is not False,
             "reference_comparisons": [
                 *evidence.reference_comparisons,

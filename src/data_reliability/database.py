@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any, Optional
 
 from .core import DataTier, ReliableData, ReliabilityDecision, ReliabilityMetadata, ReliabilityPolicy
-from .scanner import ReliabilityScanner, ValidationEvidence
+from .scanner import ReliabilityProfile, ReliabilityScanner, ValidationEvidence
 
 RELIABILITY_COLUMNS = (
     "dri_score",
@@ -83,9 +83,9 @@ def metadata_from_columns(row: Mapping[str, Any], *, prefix: str = "dri_") -> Re
         profile_version=str(row.get(f"{prefix}profile_version", "1")),
         evidence_hash=_optional_str(row.get(f"{prefix}evidence_hash")),
         evidence_snapshot=_coerce_json_object(row.get(f"{prefix}evidence_snapshot")),
-        timestamp_verified=_coerce_bool(row.get(f"{prefix}timestamp_verified", True)),
+        timestamp_verified=_coerce_bool(row.get(f"{prefix}timestamp_verified", False)),
         calibration_version=row.get(f"{prefix}calibration_version"),
-        evidence_confidence=float(row.get(f"{prefix}evidence_confidence", 1.0)),
+        evidence_confidence=float(row.get(f"{prefix}evidence_confidence", 0.0)),
         uncertainty=_optional_float(row.get(f"{prefix}uncertainty")),
     )
 
@@ -143,6 +143,7 @@ def decision_to_columns(decision: ReliabilityDecision, *, prefix: str = "dri_dec
         f"{prefix}timestamp_passed": decision.timestamp_passed,
         f"{prefix}reference_passed": decision.reference_passed,
         f"{prefix}validation_passed": decision.validation_passed,
+        f"{prefix}evidence_passed": decision.evidence_passed,
         f"{prefix}minimum_score": decision.policy.minimum_score,
         f"{prefix}maximum_tier": int(decision.policy.maximum_tier),
         f"{prefix}require_timestamp_verified": decision.policy.require_timestamp_verified,
@@ -223,9 +224,11 @@ def iter_scan_rows(
         )
 
 
-def trusted_records(records: Iterable[ReliableData], policy: ReliabilityPolicy) -> list[ReliableData]:
-    """Filter an iterable of reliable records with one policy."""
-    return [record for record in records if policy.allows(record.reliability)]
+def trusted_records(
+    records: Iterable[ReliableData], policy: ReliabilityPolicy, profile: Optional[ReliabilityProfile] = None,
+) -> list[ReliableData]:
+    """Filter records with one policy; with ``profile``, stored scores are re-derived from evidence first."""
+    return [record for record in records if policy.allows(record.reliability, profile)]
 
 
 def reliability_column_definitions(*, prefix: str = "dri_", dialect: str = "sqlite") -> dict[str, str]:

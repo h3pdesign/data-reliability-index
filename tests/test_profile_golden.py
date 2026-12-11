@@ -1,4 +1,5 @@
 from data_reliability import DataTier, ReliabilityScanner, ValidationEvidence, climate_record_profile, scientific_profile
+from tests.evidence_helpers import checked_evidence
 
 
 def test_default_profile_golden_tier_boundaries():
@@ -7,17 +8,17 @@ def test_default_profile_golden_tier_boundaries():
     tier_1 = scanner.scan(
         {"value": 1},
         "trusted",
-        ValidationEvidence(provenance=1.0, cryptographic_verification=1.0, schema_compliance=1.0),
+        checked_evidence(provenance=1.0, cryptographic_verification=1.0, schema_compliance=1.0),
     )
     tier_2 = scanner.scan(
         {"value": 1},
         "partial",
-        ValidationEvidence(provenance=0.5, schema_compliance=0.6, cryptographic_verification=0.5, calibration=1.0),
+        checked_evidence(provenance=0.5, schema_compliance=0.6, cryptographic_verification=0.5, calibration=1.0),
     )
     tier_3 = scanner.scan(
         {"value": 1},
         "weak",
-        ValidationEvidence(completeness=0.2, provenance=0.1, schema_compliance=0.2),
+        checked_evidence(completeness=0.2, provenance=0.1, schema_compliance=0.2),
     )
 
     assert tier_1.reliability.tier == DataTier.TIER_1
@@ -31,7 +32,7 @@ def test_scientific_profile_golden_rejects_weak_calibration():
     reliable = scanner.scan(
         {"value": 1},
         "lab",
-        ValidationEvidence(
+        checked_evidence(
             completeness=0.98,
             consistency=0.95,
             provenance=0.98,
@@ -53,7 +54,7 @@ def test_climate_record_profile_golden_requires_station_metadata():
     reliable = scanner.scan(
         {"temperature": 41.7, "unit": "celsius"},
         "station",
-        ValidationEvidence(
+        checked_evidence(
             completeness=0.98,
             consistency=0.96,
             provenance=0.96,

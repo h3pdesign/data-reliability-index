@@ -2,6 +2,12 @@ import json
 
 from data_reliability.cli import main
 
+FULL_EVIDENCE = {
+    "completeness": 1.0, "consistency": 1.0, "provenance": 1.0, "cryptographic_verification": 1.0,
+    "schema_compliance": 1.0, "anomaly_detection": 1.0, "duplicate_detection": 1.0, "metadata_quality": 1.0,
+    "timestamp_verified": True,
+}
+
 
 def test_cli_scans_jsonl_records(tmp_path, capsys):
     input_path = tmp_path / "records.jsonl"
@@ -19,7 +25,7 @@ def test_cli_scans_jsonl_records(tmp_path, capsys):
             "--maximum-tier",
             "2",
             "--evidence",
-            '{"cryptographic_verification": 1.0}',
+            json.dumps(FULL_EVIDENCE),
         ]
     )
 
