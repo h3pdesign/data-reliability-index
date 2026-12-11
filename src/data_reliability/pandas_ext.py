@@ -5,11 +5,19 @@ try:
 except ImportError:  # pragma: no cover - exercised only when optional dependency is absent
     pd = None  # type: ignore[assignment]
 
+from typing import TYPE_CHECKING, Optional
+
 from .core import ReliabilityMetadata, ReliabilityPolicy
 
+if TYPE_CHECKING:
+    from .scanner import ReliabilityProfile
 
-def filter_reliable_df(df: pd.DataFrame, policy: ReliabilityPolicy, meta_col: str = "reliability") -> pd.DataFrame:
-    """Filter a DataFrame based on a ReliabilityPolicy."""
+
+def filter_reliable_df(
+    df: pd.DataFrame, policy: ReliabilityPolicy, meta_col: str = "reliability",
+    profile: Optional["ReliabilityProfile"] = None,
+) -> pd.DataFrame:
+    """Filter a DataFrame based on a ReliabilityPolicy; with ``profile``, stored scores are re-derived first."""
     if pd is None:
         raise ImportError('Install pandas support with: pip install "data-reliability-index[pandas]"')
     if meta_col not in df.columns:
@@ -23,7 +31,7 @@ def filter_reliable_df(df: pd.DataFrame, policy: ReliabilityPolicy, meta_col: st
                 return False
         if not isinstance(val, ReliabilityMetadata):
             return False
-        return policy.allows(val)
+        return policy.allows(val, profile)
 
     mask = df[meta_col].apply(check_row)
     return df[mask].copy()

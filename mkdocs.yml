@@ -5,8 +5,10 @@ repo_name: h3pdesign/data-reliability-index
 repo_url: https://github.com/h3pdesign/data-reliability-index
 nav:
   - Home: index.md
+  - Goal and Principles: goal.md
   - Architecture: architecture.md
   - Concepts: concepts.md
+  - Dataset Gates: datasets.md
   - Integrity Checks: integrity-checks.md
   - Scientific Use: scientific-use.md
   - Reference Comparisons: reference-comparisons.md
@@ -17,6 +19,7 @@ nav:
       - Scanning Engine: api/scanner.md
       - Evidence Templates: api/templates.md
       - Reference Comparisons: api/reference.md
+      - Dataset Gates: api/dataset.md
       - Database Helpers: api/database.md
       - Pandas Extension: api/pandas.md
       - CLI: api/cli.md

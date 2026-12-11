@@ -11,6 +11,7 @@ from data_reliability import (
     evidence_from_reference_comparison,
     scientific_profile,
 )
+from tests.evidence_helpers import checked_evidence
 
 
 def test_reference_comparison_passes_within_predefined_tolerance():
@@ -36,7 +37,7 @@ def test_reference_comparison_fails_outside_predefined_tolerance():
     )
     evidence = evidence_from_reference_comparison(
         comparison,
-        base=ValidationEvidence(provenance=1.0, calibration=1.0, schema_compliance=1.0),
+        base=checked_evidence(provenance=1.0, calibration=1.0, schema_compliance=1.0),
     )
 
     assert comparison.passed is False
@@ -55,7 +56,7 @@ def test_reference_evidence_feeds_the_scientific_scanner():
     )
     evidence = evidence_from_reference_comparison(
         comparison,
-        base=ValidationEvidence(
+        base=checked_evidence(
             completeness=1.0,
             provenance=1.0,
             cryptographic_verification=1.0,
@@ -163,7 +164,7 @@ def test_reference_policy_survives_sql_and_document_storage(observed, accepted):
 
     evidence = evidence_from_reference_comparison(
         compare_to_reference(observed, 1.0, tolerance=0.5),
-        base=ValidationEvidence(timestamp_verified=True),
+        base=checked_evidence(timestamp_verified=True),
     )
     record = ReliabilityScanner().scan(observed, "lab", evidence)
     policy = ReliabilityPolicy(minimum_score=0, maximum_tier=DataTier.TIER_3, require_reference_checks=True)
@@ -178,7 +179,7 @@ def test_reference_policy_survives_sql_and_document_storage(observed, accepted):
 
 
 def test_reference_policy_rejects_missing_checks_even_with_perfect_score():
-    record = ReliabilityScanner().scan(1, "lab", ValidationEvidence(calibration=1, cryptographic_verification=1))
+    record = ReliabilityScanner().scan(1, "lab", checked_evidence(calibration=1, cryptographic_verification=1))
     assert record.reliability.score == 100
     policy = ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_1, require_reference_checks=True)
     decision = policy.assess(record.reliability)
@@ -209,7 +210,7 @@ def test_scanner_rejects_reused_reference_evidence(value):
 
 
 def test_scanner_rejects_reference_pass_without_comparison_records():
-    record = ReliabilityScanner().scan(1, "lab", ValidationEvidence(reference_checks_passed=True))
+    record = ReliabilityScanner().scan(1, "lab", checked_evidence(reference_checks_passed=True))
     assert record.reliability.evidence_snapshot["reference_checks_passed"] is False
 
 

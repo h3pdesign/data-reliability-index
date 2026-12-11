@@ -8,12 +8,15 @@ The goal is to make reliability classification a normal part of data handling. I
 
 The model is intended to complement established data-governance practices: rich metadata, persistent source identifiers, documented provenance, reproducible scoring profiles, and explicit policy gates. In AI or machine-learning workflows, the same metadata helps teams separate high-confidence inputs from records that need quarantine, down-weighting, or additional review before they influence models.
 
+Start with [Goal and Principles](goal.md) for what the project is for, what it does not claim, and its known gaps.
+
 ## What it provides
 
 - Profile-based scoring for general, scientific, and climate-record data.
 - Evidence templates for common source types.
 - Tiered reliability classification from Tier 1 to Tier 3.
 - Policy-based filtering with structured accept/reject decisions.
+- Declared dataset requirements that fail closed when too little reliable data remains.
 - Pydantic models for API, database, and message-queue serialization.
 - Driver-neutral database helpers for SQL tables and document stores.
 - Streaming row scanning and SQL DDL generation for database pipelines.
@@ -29,7 +32,8 @@ The model is intended to complement established data-governance practices: rich 
 2. Use `ReliabilityScanner` to compute a score from `0` to `100`.
 3. Assign a trust tier using explicit profile criteria.
 4. Enforce a `ReliabilityPolicy` before accepting records into trusted systems.
-5. Store the resulting metadata, profile name, and profile version as `dri_*` columns or a nested reliability document.
+5. For a study or training run, declare a `DatasetRequirement` and fail closed if it is not met.
+6. Store the resulting metadata, profile name, and profile version as `dri_*` columns or a nested reliability document.
 
 ## Reliability standards fit
 

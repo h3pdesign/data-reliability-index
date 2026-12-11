@@ -28,22 +28,42 @@ EVIDENCE_FIELDS = (
 
 
 class ValidationEvidence(BaseModel):
-    completeness: float = Field(default=1.0, ge=0.0, le=1.0)
-    consistency: float = Field(default=1.0, ge=0.0, le=1.0)
-    provenance: float = Field(default=1.0, ge=0.0, le=1.0)
+    """Evidence for one record. Every check defaults to unproven: ``0.0`` and an unverified timestamp.
+
+    Set only the values your validators actually established; anything omitted counts against the record.
+    """
+
+    completeness: float = Field(default=0.0, ge=0.0, le=1.0)
+    consistency: float = Field(default=0.0, ge=0.0, le=1.0)
+    provenance: float = Field(default=0.0, ge=0.0, le=1.0)
     cryptographic_verification: float = Field(default=0.0, ge=0.0, le=1.0)
     calibration: float = Field(default=0.0, ge=0.0, le=1.0)
-    schema_compliance: float = Field(default=1.0, ge=0.0, le=1.0)
-    anomaly_detection: float = Field(default=1.0, ge=0.0, le=1.0)
-    duplicate_detection: float = Field(default=1.0, ge=0.0, le=1.0)
-    metadata_quality: float = Field(default=1.0, ge=0.0, le=1.0)
-    timestamp_verified: bool = True
+    schema_compliance: float = Field(default=0.0, ge=0.0, le=1.0)
+    anomaly_detection: float = Field(default=0.0, ge=0.0, le=1.0)
+    duplicate_detection: float = Field(default=0.0, ge=0.0, le=1.0)
+    metadata_quality: float = Field(default=0.0, ge=0.0, le=1.0)
+    timestamp_verified: bool = False
     calibration_version: Optional[str] = None
     reference_checks_passed: Optional[bool] = None
     required_fields_passed: Optional[bool] = None
     integrity_checks_passed: Optional[bool] = None
     reference_comparisons: list[dict[str, Any]] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def unverified(cls, **overrides: Any) -> "ValidationEvidence":
+        """Return evidence where every check is unproven, with ``overrides`` applied.
+
+        Equivalent to ``ValidationEvidence(**overrides)`` but rejects unknown field
+        names, so a misspelled check cannot be silently dropped.
+        """
+        unknown = sorted(set(overrides) - set(cls.model_fields))
+        if unknown:
+            raise ValueError(f"Unknown evidence fields: {', '.join(unknown)}")
+        values: dict[str, Any] = {name: 0.0 for name in EVIDENCE_FIELDS}
+        values["timestamp_verified"] = False
+        values.update(overrides)
+        return cls.model_validate(values)
 
 
 class ReliabilityWeights(BaseModel):
@@ -249,6 +269,43 @@ def verify_hmac_signature(value: Any, source_id: str, secret: SecretValue, signa
     return hmac.compare_digest(expected, signature)
 
 
+def verify_metadata(metadata: ReliabilityMetadata, profile: ReliabilityProfile) -> list[str]:
+    """Re-derive a record's score from its stored evidence and return every mismatch.
+
+    Checks that the record names ``profile`` (name and version), that its evidence
+    snapshot is present and matches its evidence hash, and that scoring that
+    evidence with the profile reproduces the stored score, tier, and timestamp
+    flag. An empty list means the stored values are consistent with the evidence.
+    It does not prove the evidence itself is true.
+    """
+    problems: list[str] = []
+    if metadata.profile_name != profile.name or metadata.profile_version != profile.version:
+        problems.append(
+            f"scored by profile {metadata.profile_name} v{metadata.profile_version}, "
+            f"expected {profile.name} v{profile.version}"
+        )
+    if metadata.evidence_snapshot is None:
+        problems.append("evidence snapshot is missing")
+        return problems
+    try:
+        evidence = ValidationEvidence.model_validate(metadata.evidence_snapshot)
+    except ValueError:
+        problems.append("evidence snapshot is invalid")
+        return problems
+    if metadata.evidence_hash != compute_evidence_hash(evidence):
+        problems.append("evidence hash does not match the evidence snapshot")
+    scanner = ReliabilityScanner(profile=profile)
+    score = scanner.score(evidence)
+    if score != metadata.score:
+        problems.append(f"stored score {metadata.score} does not match recomputed score {score}")
+    tier = scanner.assign_tier(score, evidence)
+    if tier != metadata.tier:
+        problems.append(f"stored tier {metadata.tier.name} does not match recomputed tier {tier.name}")
+    if evidence.timestamp_verified != metadata.timestamp_verified:
+        problems.append("stored timestamp flag does not match the evidence snapshot")
+    return problems
+
+
 class ReliabilityScanner:
     def __init__(
         self,
@@ -256,8 +313,17 @@ class ReliabilityScanner:
         profile: Optional[ReliabilityProfile] = None,
     ) -> None:
         selected_profile = profile or default_profile()
+        if weights is not None and weights != selected_profile.weights:
+            # Custom weights are a different scoring model; label records so they can be verified.
+            digest = hashlib.sha256(
+                json.dumps(weights.model_dump(), sort_keys=True).encode("utf-8"),
+            ).hexdigest()[:12]
+            selected_profile = selected_profile.model_copy(update={
+                "weights": weights,
+                "version": f"{selected_profile.version}+weights-{digest}",
+            })
         self.profile = selected_profile
-        self.weights = weights or selected_profile.weights
+        self.weights = selected_profile.weights
 
     def scan(
         self,
@@ -279,9 +345,7 @@ class ReliabilityScanner:
             try:
                 comparison = compare_to_references(value, references)
             except (KeyError, TypeError, ValueError, OverflowError) as exc:
-                evidence = evidence or ValidationEvidence(
-                    **{name: 0.0 for name in EVIDENCE_FIELDS}, timestamp_verified=False,
-                )
+                evidence = evidence or ValidationEvidence.unverified()
                 evidence = evidence.model_copy(update={
                     "reference_checks_passed": False,
                     "consistency": 0.0,
@@ -293,9 +357,7 @@ class ReliabilityScanner:
         adjusted = self._adjust_evidence(
             value,
             source_id,
-            evidence if evidence is not None else ValidationEvidence(
-                **{name: 0.0 for name in EVIDENCE_FIELDS}, timestamp_verified=False,
-            ),
+            evidence if evidence is not None else ValidationEvidence.unverified(),
             expected_trace_hash,
             expected_signature,
             signing_secret,

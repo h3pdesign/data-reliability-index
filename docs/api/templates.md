@@ -33,4 +33,6 @@ record = scanner.scan(
 
 Use `evidence_templates()` to inspect all templates and their default evidence values.
 
+Templates never claim a verified timestamp, because that is a fact about each record. Pass `timestamp_verified=True` when your pipeline has verified it; otherwise profiles that require it will not assign Tier 1.
+
 ::: data_reliability.templates

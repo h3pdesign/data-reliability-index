@@ -24,9 +24,10 @@ from data_reliability.database import (
     scan_rows,
     trusted_records,
 )
+from tests.evidence_helpers import checked_evidence
 
 def test_policy_allows():
-    meta = ReliabilityMetadata(score=95, tier=DataTier.TIER_1, source_id="s1", trace_hash="abc")
+    meta = ReliabilityMetadata(score=95, tier=DataTier.TIER_1, source_id="s1", trace_hash="abc", timestamp_verified=True)
     policy = ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_2)
     assert policy.allows(meta) is True
 
@@ -39,7 +40,7 @@ def test_policy_allows():
 ])
 def test_failed_checks_reject_even_under_permissive_policy_after_storage(checks):
     record = ReliabilityScanner().scan(
-        {"value": 1}, "lab", ValidationEvidence(calibration=1, cryptographic_verification=1), **checks,
+        {"value": 1}, "lab", checked_evidence(calibration=1, cryptographic_verification=1), **checks,
     )
     policy = ReliabilityPolicy(minimum_score=0, maximum_tier=DataTier.TIER_3)
     for metadata in (
@@ -57,7 +58,7 @@ def test_failed_checks_reject_even_under_permissive_policy_after_storage(checks)
 def test_valid_checks_still_accept():
     value = {"value": 1}
     record = ReliabilityScanner().scan(
-        value, "lab", ValidationEvidence(calibration=1),
+        value, "lab", checked_evidence(calibration=1),
         required_fields=["value"], expected_trace_hash=compute_trace_hash(value, "lab"),
         expected_signature=compute_hmac_signature(value, "lab", "secret"), signing_secret="secret",
     )
@@ -80,7 +81,7 @@ def test_fast_score_matches_explanation_across_profiles():
     for profile in (default_profile(), scientific_profile(), climate_record_profile()):
         scanner = ReliabilityScanner(profile=profile)
         for _ in range(100):
-            evidence = ValidationEvidence(
+            evidence = checked_evidence(
                 **{name: rng.random() for name in EVIDENCE_FIELDS}, timestamp_verified=rng.choice([True, False]),
             )
             assert scanner.score(evidence) == scanner.score_breakdown(evidence)["score"]
@@ -111,7 +112,7 @@ def test_template_overrides_are_validated(value):
         evidence_from_template("trusted-api", consistency=value)
 
 def test_policy_rejects_low_score():
-    meta = ReliabilityMetadata(score=85, tier=DataTier.TIER_1, source_id="s1", trace_hash="abc")
+    meta = ReliabilityMetadata(score=85, tier=DataTier.TIER_1, source_id="s1", trace_hash="abc", timestamp_verified=True)
     policy = ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_2)
     assert policy.allows(meta) is False
 
@@ -143,7 +144,7 @@ def test_policy_decision_exports_for_audit_logs():
 def test_scanner_assigns_tier_one_for_verified_high_quality_data():
     scanner = ReliabilityScanner()
     value = {"temperature": 21.4, "unit": "celsius"}
-    evidence = ValidationEvidence(
+    evidence = checked_evidence(
         completeness=1.0,
         consistency=1.0,
         provenance=1.0,
@@ -158,7 +159,7 @@ def test_scanner_assigns_tier_one_for_verified_high_quality_data():
 
     reliable = scanner.scan(value, "sensor-a", evidence)
 
-    assert reliable.value == value
+    assert reliable.unchecked_value() == value
     assert reliable.reliability.score == 100
     assert reliable.reliability.tier == DataTier.TIER_1
     assert reliable.reliability.profile_name == "default"
@@ -171,7 +172,7 @@ def test_scanner_assigns_tier_one_for_verified_high_quality_data():
 
 def test_score_breakdown_explains_contributions_and_penalty():
     scanner = ReliabilityScanner()
-    evidence = ValidationEvidence(timestamp_verified=False, cryptographic_verification=1.0)
+    evidence = checked_evidence(timestamp_verified=False, cryptographic_verification=1.0)
 
     breakdown = scanner.score_breakdown(evidence)
 
@@ -186,7 +187,7 @@ def test_scanner_penalizes_missing_required_fields():
     reliable = scanner.scan(
         {"temperature": 21.4},
         "sensor-a",
-        ValidationEvidence(provenance=0.9, schema_compliance=1.0),
+        checked_evidence(provenance=0.9, schema_compliance=1.0),
         required_fields=["temperature", "unit"],
     )
 
@@ -202,7 +203,7 @@ def test_scanner_uses_trace_hash_verification():
     reliable = scanner.scan(
         value,
         "sensor-a",
-        ValidationEvidence(cryptographic_verification=0.0),
+        checked_evidence(cryptographic_verification=0.0),
         expected_trace_hash=expected_trace_hash,
     )
 
@@ -216,7 +217,7 @@ def test_scanner_uses_hmac_signature_verification():
     reliable = scanner.scan(
         value,
         "sensor-a",
-        ValidationEvidence(cryptographic_verification=0.0),
+        checked_evidence(cryptographic_verification=0.0),
         expected_signature=signature,
         signing_secret="secret",
     )
@@ -229,7 +230,7 @@ def test_scanner_rejects_invalid_hmac_signature():
     reliable = scanner.scan(
         {"temperature": 21.4},
         "sensor-a",
-        ValidationEvidence(cryptographic_verification=1.0),
+        checked_evidence(cryptographic_verification=1.0),
         expected_signature="invalid",
         signing_secret="secret",
     )
@@ -239,21 +240,23 @@ def test_scanner_rejects_invalid_hmac_signature():
 
 def test_policy_resolves_reliable_data():
     scanner = ReliabilityScanner()
-    reliable = scanner.scan({"value": 10}, "api-a", ValidationEvidence(provenance=1.0))
+    reliable = scanner.scan({"value": 10}, "api-a", checked_evidence(provenance=1.0))
     policy = ReliabilityPolicy(minimum_score=70, maximum_tier=DataTier.TIER_2)
 
-    assert policy.resolve(reliable) == {"value": 10}
+    assert policy.resolve(reliable, scanner.profile) == {"value": 10}
+    assert reliable.resolve(policy, scanner.profile) == {"value": 10}
+    assert not hasattr(reliable, "value")
 
 def test_policy_filters_reliable_data_batches():
-    accepted = ReliabilityScanner().scan({"value": 10}, "api-a", ValidationEvidence(cryptographic_verification=1.0))
-    rejected = ReliabilityScanner().scan({"value": 20}, "api-b", ValidationEvidence(completeness=0.1, provenance=0.0))
+    accepted = ReliabilityScanner().scan({"value": 10}, "api-a", checked_evidence(cryptographic_verification=1.0))
+    rejected = ReliabilityScanner().scan({"value": 20}, "api-b", checked_evidence(completeness=0.1, provenance=0.0))
     policy = ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_1)
 
     assert policy.filter([accepted, rejected]) == [accepted]
 
 def test_scientific_profile_requires_stronger_evidence_for_tier_one():
     scanner = ReliabilityScanner(profile=scientific_profile())
-    evidence = ValidationEvidence(
+    evidence = checked_evidence(
         completeness=0.98,
         consistency=0.95,
         provenance=0.98,
@@ -272,7 +275,7 @@ def test_scientific_profile_requires_stronger_evidence_for_tier_one():
 
 def test_climate_record_profile_downgrades_weak_station_metadata():
     scanner = ReliabilityScanner(profile=climate_record_profile())
-    evidence = ValidationEvidence(
+    evidence = checked_evidence(
         completeness=0.98,
         consistency=0.96,
         provenance=0.96,
@@ -293,7 +296,7 @@ def test_climate_record_profile_downgrades_weak_station_metadata():
 
 def test_climate_record_profile_rejects_uncalibrated_extreme_records():
     scanner = ReliabilityScanner(profile=climate_record_profile())
-    evidence = ValidationEvidence(
+    evidence = checked_evidence(
         completeness=0.95,
         consistency=0.80,
         provenance=0.85,
@@ -333,7 +336,7 @@ def test_tier_criterion_rejects_nan_threshold():
         TierCriterion(minimum_score=90, minimum_evidence={"consistency": float("nan")})
 
 def test_database_column_round_trip():
-    meta = ReliabilityMetadata(score=95, tier=DataTier.TIER_1, source_id="sensor-a", trace_hash="abc")
+    meta = ReliabilityMetadata(score=95, tier=DataTier.TIER_1, source_id="sensor-a", trace_hash="abc", timestamp_verified=True)
 
     columns = metadata_to_columns(meta)
     restored = metadata_from_columns(columns)
@@ -374,7 +377,7 @@ def test_database_column_round_trip_preserves_evidence_snapshot():
     assert restored == meta
 
 def test_database_document_round_trip():
-    meta = ReliabilityMetadata(score=80, tier=DataTier.TIER_2, source_id="api-a", trace_hash="def")
+    meta = ReliabilityMetadata(score=80, tier=DataTier.TIER_2, source_id="api-a", trace_hash="def", timestamp_verified=True)
 
     document = metadata_to_document(meta)
     restored = metadata_from_document(document)
@@ -388,7 +391,7 @@ def test_scan_row_attaches_reliability_columns():
     scanned = scan_row(
         row,
         source_id="sensor-a",
-        evidence=ValidationEvidence(cryptographic_verification=1.0),
+        evidence=checked_evidence(cryptographic_verification=1.0),
         required_fields=["temperature", "unit"],
     )
 
@@ -399,7 +402,7 @@ def test_scan_row_attaches_reliability_columns():
 def test_scan_rows_scans_iterables_with_source_id_field():
     rows = [{"id": "a", "value": 1}, {"id": "b", "value": 2}]
 
-    scanned = scan_rows(rows, source_id_field="id", evidence=ValidationEvidence(cryptographic_verification=1.0))
+    scanned = scan_rows(rows, source_id_field="id", evidence=checked_evidence(cryptographic_verification=1.0))
 
     assert [row["dri_source_id"] for row in scanned] == ["a", "b"]
     assert all(row["dri_tier"] == 1 for row in scanned)
@@ -413,8 +416,8 @@ def test_reliability_columns_ddl_supports_common_sql_dialects():
 
 def test_trusted_records_filters_iterables():
     scanner = ReliabilityScanner()
-    accepted = scanner.scan({"value": 10}, "api-a", ValidationEvidence(cryptographic_verification=1.0))
-    rejected = scanner.scan({"value": 20}, "api-b", ValidationEvidence(completeness=0.0, provenance=0.0))
+    accepted = scanner.scan({"value": 10}, "api-a", checked_evidence(cryptographic_verification=1.0))
+    rejected = scanner.scan({"value": 20}, "api-b", checked_evidence(completeness=0.0, provenance=0.0))
     policy = ReliabilityPolicy(minimum_score=90, maximum_tier=DataTier.TIER_1)
 
     assert trusted_records([accepted, rejected], policy) == [accepted]
