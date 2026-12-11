@@ -12,11 +12,19 @@ permissions:
 jobs:
   test:
     name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.9", "3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu-latest]
+        include:
+          # actions/setup-python publishes no Python 3.9 build for the newest Ubuntu runner image.
+          - python-version: "3.9"
+            os: ubuntu-24.04
+        exclude:
+          - python-version: "3.9"
+            os: ubuntu-latest
 
     steps:
       - name: Check out repository
