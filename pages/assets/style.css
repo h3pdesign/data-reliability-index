@@ -73,6 +73,12 @@ h3 { font-size: 1.15rem; }
 .button.primary { background: var(--teal); border-color: var(--teal); color: #04201b; }
 .button:hover { color: var(--ink); border-color: var(--teal); }
 .button.primary:hover { color: #04201b; filter: brightness(1.08); }
+.coffee-button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 999px;
+  background: #ffdd00; color: #000; font-weight: 750; text-decoration: none; border: 1px solid #ffdd00;
+}
+.coffee-button:hover { color: #000; filter: brightness(1.06); }
+.coffee-button:focus-visible { outline: 2px solid #ffdd00; outline-offset: 3px; }
 .install { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 0.9rem; }
 .install code { background: var(--panel); border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; color: var(--ink); }
 .figure { margin: 40px 0 0; }

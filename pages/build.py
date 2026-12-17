@@ -25,10 +25,11 @@ REPO_URL = "https://github.com/h3pdesign/data-reliability-index"
 # Order of the language menu; "en" is served at the site root.
 LANGUAGES = ["en", "de", "da", "fr", "es", "ja", "zh-Hans"]
 
+COFFEE_URL = "https://buymeacoffee.com/h3pdesign"
 SUPPORT_OPTIONS = [
     ("sponsors", "GitHub Sponsors", "https://github.com/sponsors/h3pdesign"),
     ("patreon", "Patreon", "https://www.patreon.com/h3p"),
-    ("coffee", "Buy Me a Coffee", "https://buymeacoffee.com/h3pdesign"),
+    ("coffee", "Buy Me a Coffee", COFFEE_URL),
     ("paypal", "PayPal", "https://paypal.me/h3pdesign"),
 ]
 CREATOR_LINKS = [
@@ -133,6 +134,10 @@ def render_page(lang: str, locales: dict[str, dict[str, str]], results: dict[str
         f'<a class="creator-link" href="{url}" rel="noopener"><strong>{escape(name or t["creator_github_name"])}</strong><span>{e(label)}</span></a>'
         for name, url, label in CREATOR_LINKS
     )
+    coffee_button = (
+        f'<a class="coffee-button" href="{COFFEE_URL}" rel="noopener">'
+        f'<span aria-hidden="true">☕</span><span>{e("support_coffee_action")}</span></a>'
+    )
     steps = "".join(
         f'<li><span class="step">{n}</span><h3>{e(f"how_{n}_title")}</h3><p>{e(f"how_{n}_body")}</p></li>' for n in range(1, 5)
     )
@@ -177,6 +182,7 @@ def render_page(lang: str, locales: dict[str, dict[str, str]], results: dict[str
       <div class="actions">
         <a class="button primary" href="#cases">{e("hero_cta_cases")}</a>
         <a class="button" href="{REPO_URL}" rel="noopener">{e("hero_cta_github")}</a>
+        {coffee_button}
       </div>
       <p class="install"><span>{e("hero_install_label")}</span><code>pip install data-reliability-index</code></p>
       <figure class="figure">
@@ -219,6 +225,7 @@ def render_page(lang: str, locales: dict[str, dict[str, str]], results: dict[str
         <div class="support-intro">
           <p>{e("support_intro_1")}</p>
           <p>{e("support_intro_2")}</p>
+          {coffee_button}
         </div>
       </div>
       <div class="support-grid">{support_cards}</div>
