@@ -1,6 +1,6 @@
 site_name: Data Reliability Index
 site_description: Documentation for the Data Reliability Python package
-site_url: https://h3pdesign.github.io/data-reliability-index/
+site_url: https://h3pdesign.github.io/data-reliability-index/docs/
 repo_name: h3pdesign/data-reliability-index
 repo_url: https://github.com/h3pdesign/data-reliability-index
 nav:
