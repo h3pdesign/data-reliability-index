@@ -30,3 +30,6 @@ site/
 .DS_Store
 .idea/
 .vscode/
+
+# Demo site output (pages/build.py)
+_site/

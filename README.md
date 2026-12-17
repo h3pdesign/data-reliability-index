@@ -460,6 +460,8 @@ This filter applies the policy to stored metadata. For metadata you did not prod
 
 ## Documentation
 
+The [project website](https://h3pdesign.github.io/data-reliability-index/) shows sample cases with real SDK output in English, German, Danish, French, Spanish, Japanese, and Simplified Chinese, and hosts the [rendered documentation](https://h3pdesign.github.io/data-reliability-index/docs/). The site is built from [`pages/`](https://github.com/h3pdesign/data-reliability-index/blob/main/pages/) by the Pages workflow; preview it locally with `python pages/build.py _site && mkdocs build --site-dir _site/docs`.
+
 The project documentation lives in [`docs/`](https://github.com/h3pdesign/data-reliability-index/blob/main/docs/) and can be served locally with MkDocs:
 
 ```bash
@@ -508,6 +510,10 @@ Run the FastAPI example:
 pip install -e ".[api]"
 uvicorn examples.fastapi_app:app --reload
 ```
+
+## Support
+
+Data Reliability Index is developed independently. If it helps your work, you can support it through [GitHub Sponsors](https://github.com/sponsors/h3pdesign), [Patreon](https://www.patreon.com/h3p), [Buy Me a Coffee](https://buymeacoffee.com/h3pdesign), or [PayPal](https://paypal.me/h3pdesign). Every contribution is optional, and every feature stays free and open source.
 
 ## Contributing
 
